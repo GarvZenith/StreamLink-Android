@@ -54,7 +54,7 @@
         <activity
             android:name=".ViewerActivity"
             android:exported="false"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:screenOrientation="unspecified" />
 
         <!-- Screen capture foreground service -->

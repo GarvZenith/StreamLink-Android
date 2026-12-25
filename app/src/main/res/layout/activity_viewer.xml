@@ -12,14 +12,14 @@
         android:layout_height="match_parent"
         android:background="#616161">
 
-        <!-- Video Stream Surface (wrap_content centered inside FrameLayout so SurfaceViewRenderer preserves aspect ratio without cropping) -->
+        <!-- Video Stream Surface (TextureView-based WebRTC renderer for glitch-free zoom/pan transforms) -->
         <FrameLayout
             android:id="@+id/videoFrame"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:layout_above="@id/sendTextBar">
 
-            <org.webrtc.SurfaceViewRenderer
+            <com.streamlink.android.viewer.TextureVideoRenderer
                 android:id="@+id/surfaceView"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -41,6 +41,106 @@
                 android:layout_height="22dp"
                 android:src="@drawable/ic_cursor_arrow"
                 android:visibility="gone" />
+        </FrameLayout>
+
+        <!-- Mobile-Style Text Selection Handles (Start/End Blue Teardrops) & Copy/Cut/Paste Pill -->
+        <FrameLayout
+            android:id="@+id/selectionOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_above="@id/sendTextBar"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/handleStart"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:contentDescription="Selection Start"
+                android:padding="6dp"
+                android:src="@drawable/ic_handle_start" />
+
+            <ImageView
+                android:id="@+id/handleEnd"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:contentDescription="Selection End"
+                android:padding="6dp"
+                android:src="@drawable/ic_handle_end" />
+
+            <LinearLayout
+                android:id="@+id/selectionActionBar"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_selection_pill"
+                android:elevation="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="8dp">
+
+                <TextView
+                    android:id="@+id/btnSelCopy"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:text="Copy"
+                    android:textColor="#E8EAED"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <View android:layout_width="1dp" android:layout_height="18dp" android:background="#4A4D52" />
+
+                <TextView
+                    android:id="@+id/btnSelCut"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:text="Cut"
+                    android:textColor="#E8EAED"
+                    android:textSize="13sp" />
+
+                <View android:layout_width="1dp" android:layout_height="18dp" android:background="#4A4D52" />
+
+                <TextView
+                    android:id="@+id/btnSelPaste"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:text="Paste"
+                    android:textColor="#E8EAED"
+                    android:textSize="13sp" />
+
+                <View android:layout_width="1dp" android:layout_height="18dp" android:background="#4A4D52" />
+
+                <TextView
+                    android:id="@+id/btnSelAll"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:text="Select all"
+                    android:textColor="#E8EAED"
+                    android:textSize="13sp" />
+
+                <View android:layout_width="1dp" android:layout_height="18dp" android:background="#4A4D52" />
+
+                <TextView
+                    android:id="@+id/btnSelClose"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:gravity="center"
+                    android:paddingHorizontal="8dp"
+                    android:text="✕"
+                    android:textColor="#9AA0A6"
+                    android:textSize="14sp" />
+            </LinearLayout>
         </FrameLayout>
 
         <!-- Stats for Nerds Graph Overlay -->

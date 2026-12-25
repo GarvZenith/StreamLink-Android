@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="28"
+    android:viewportHeight="28">
+    <!-- Classic Android teardrop left/start selection handle pointing top-right -->
+    <path
+        android:fillColor="#4285F4"
+        android:pathData="M24,4 L24,15 A10,10 0 1,1 14,5 L24,4 Z" />
+</vector>
