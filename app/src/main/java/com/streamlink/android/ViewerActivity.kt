@@ -272,11 +272,12 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
         var isMultiTouch = false
         var directDownSent = false
 
-        fun spanOf(e: MotionEvent): Float {
-            if (e.pointerCount < 2) return 0f
+        fun spanOf(e: MotionEvent, excludeIndex: Int = -1): Float {
+            if (e.pointerCount - (if (excludeIndex >= 0) 1 else 0) < 2) return 0f
             var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
             var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
             for (i in 0 until e.pointerCount) {
+                if (i == excludeIndex) continue
                 val px = e.getX(i); val py = e.getY(i)
                 if (px < minX) minX = px; if (px > maxX) maxX = px
                 if (py < minY) minY = py; if (py > maxY) maxY = py
@@ -284,12 +285,13 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
             return hypot((maxX - minX).toDouble(), (maxY - minY).toDouble()).toFloat()
         }
 
-        fun centroidOf(e: MotionEvent): Pair<Float, Float> {
-            var sx = 0f; var sy = 0f
-            val n = e.pointerCount.coerceAtLeast(1)
-            for (i in 0 until n) {
-                sx += e.getX(i); sy += e.getY(i)
+        fun centroidOf(e: MotionEvent, excludeIndex: Int = -1): Pair<Float, Float> {
+            var sx = 0f; var sy = 0f; var count = 0
+            for (i in 0 until e.pointerCount) {
+                if (i == excludeIndex) continue
+                sx += e.getX(i); sy += e.getY(i); count++
             }
+            val n = count.coerceAtLeast(1)
             return Pair(sx / n, sy / n)
         }
 
@@ -319,6 +321,10 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                 override fun onScale(detector: ScaleGestureDetector): Boolean {
                     // In THREE_FINGER_PAN_ZOOM, 2 fingers are strictly reserved for scrolling/right-click.
                     if (activeMode == TouchInputMode.THREE_FINGER_PAN_ZOOM && curPointerCount < 3) {
+                        return false
+                    }
+                    // When panning with 3 fingers in Trackpad / Direct Touch mode, don't fight with accidental pinch scaling.
+                    if ((activeMode == TouchInputMode.TRACKPAD || activeMode == TouchInputMode.DIRECT_TOUCH) && curPointerCount >= 3) {
                         return false
                     }
                     val viewW = binding.touchOverlay.width.toFloat().coerceAtLeast(1f)
@@ -419,8 +425,17 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                         multiPrevSpan = curSpan
                         if (abs(dx) > 3f || abs(dy) > 3f || spanDelta > 5f) moved = true
 
-                        when (activeMode) {
-                            TouchInputMode.TWO_FINGER_PAN_ZOOM -> {
+                        when {
+                            event.pointerCount >= 3 -> {
+                                // 3-finger drag pans the zoomed laptop viewport in all modes so off-screen windows can be scrolled into view
+                                if (mapper.zoomScale > 1.02f && (activeMode != TouchInputMode.THREE_FINGER_PAN_ZOOM || spanDelta < 24f)) {
+                                    mapper.panX += dx
+                                    mapper.panY += dy
+                                    clampPanOffsets()
+                                    applySurfaceTransform()
+                                }
+                            }
+                            activeMode == TouchInputMode.TWO_FINGER_PAN_ZOOM -> {
                                 if (spanDelta < 18f) {
                                     mapper.panX += dx
                                     mapper.panY += dy
@@ -428,33 +443,9 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                                     applySurfaceTransform()
                                 }
                             }
-                            TouchInputMode.THREE_FINGER_PAN_ZOOM -> {
-                                if (event.pointerCount >= 3) {
-                                    if (spanDelta < 18f) {
-                                        mapper.panX += dx
-                                        mapper.panY += dy
-                                        clampPanOffsets()
-                                        applySurfaceTransform()
-                                    }
-                                } else if (abs(dy) > 4f || abs(dx) > 4f) {
-                                    webRtcClient?.sendInput(
-                                        JSONObject()
-                                            .put("type", "scroll")
-                                            .put("deltaY", (-dy * 3.0).toDouble())
-                                            .put("deltaX", (-dx * 2.0).toDouble())
-                                    )
-                                }
-                            }
                             else -> {
-                                // In Trackpad / Direct Touch mode:
-                                // - 2-finger drag ONLY scrolls the remote app (keeps zoomed viewport locked so whole screen never jumps up/down)
-                                // - 3-finger drag pans the zoomed viewport if zoomed in
-                                if (event.pointerCount >= 3 && mapper.zoomScale > 1.02f && spanDelta < 18f) {
-                                    mapper.panX += dx
-                                    mapper.panY += dy
-                                    clampPanOffsets()
-                                    applySurfaceTransform()
-                                } else if (event.pointerCount == 2 && spanDelta < 14f && (abs(dy) > 4f || abs(dx) > 4f)) {
+                                // 2-finger drag scrolls remote window while keeping zoomed viewport locked
+                                if (spanDelta < 14f && (abs(dy) > 4f || abs(dx) > 4f)) {
                                     webRtcClient?.sendInput(
                                         JSONObject()
                                             .put("type", "scroll")
@@ -501,6 +492,22 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                                 .put("xPercent", xp.toDouble())
                                 .put("yPercent", yp.toDouble())
                         )
+                    }
+                }
+
+                MotionEvent.ACTION_POINTER_UP -> {
+                    val upIdx = event.actionIndex
+                    if (event.pointerCount - 1 >= 2) {
+                        val (cx, cy) = centroidOf(event, excludeIndex = upIdx)
+                        multiLastX = cx
+                        multiLastY = cy
+                        multiPrevSpan = spanOf(event, excludeIndex = upIdx)
+                    } else {
+                        val remIdx = if (upIdx == 0) 1 else 0
+                        if (remIdx < event.pointerCount) {
+                            lastX = event.getX(remIdx)
+                            lastY = event.getY(remIdx)
+                        }
                     }
                 }
 
@@ -657,11 +664,11 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
         }
 
         binding.btnToolTouchMode.setOnClickListener {
-            val next = if (isTouchpadMode) lastTouchSubMode else TouchInputMode.TRACKPAD
-            setTouchInputMode(next, showToast = true)
+            showTouchInputDialog()
         }
         binding.btnToolTouchMode.setOnLongClickListener {
-            showTouchInputDialog()
+            val next = if (isTouchpadMode) lastTouchSubMode else TouchInputMode.TRACKPAD
+            setTouchInputMode(next, showToast = true)
             true
         }
 
@@ -1042,6 +1049,9 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         db.btnTouchDialogClose.setOnClickListener { dialog.dismiss() }
         dialog.show()
+        val dm = resources.displayMetrics
+        val dialogWidth = minOf((dm.widthPixels * 0.92f).toInt(), (480 * dm.density).toInt())
+        dialog.window?.setLayout(dialogWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     private fun applyTheme() {
