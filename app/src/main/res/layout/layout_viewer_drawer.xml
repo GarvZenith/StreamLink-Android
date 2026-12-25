@@ -203,7 +203,7 @@
             <CheckBox android:id="@+id/chkRelativeMouse" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="false" android:text="Relative mouse mode" android:textColor="#FFFFFF" android:textSize="14sp" app:buttonTint="#8AB4F8" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:layout_marginBottom="8dp" android:text="Improves compatibility with some software, such as full-screen games or virtual machines." android:textColor="#9AA0A6" android:textSize="12sp" />
 
-            <CheckBox android:id="@+id/chkOnScreenInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="On-screen input" android:textColor="#FFFFFF" android:textSize="14sp" app:buttonTint="#8AB4F8" />
+            <CheckBox android:id="@+id/chkOnScreenInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="false" android:text="On-screen input" android:textColor="#FFFFFF" android:textSize="14sp" app:buttonTint="#8AB4F8" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:layout_marginBottom="8dp" android:text="Send text or key presses to the remote computer." android:textColor="#9AA0A6" android:textSize="12sp" />
         </LinearLayout>
 

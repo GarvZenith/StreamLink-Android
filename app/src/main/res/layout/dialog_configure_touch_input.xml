@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_dialog_dark">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        android:paddingTop="20dp"
+        android:paddingBottom="22dp">
+
+        <!-- Title Row with X Close Button -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingBottom="14dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Configure Touch Input"
+                android:textColor="#E8EAED"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/btnTouchDialogClose"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Close"
+                android:src="@drawable/ic_close"
+                app:tint="#E8EAED" />
+        </LinearLayout>
+
+        <!-- 4 Touch Input Modes matching Chrome Remote Desktop -->
+        <RadioGroup
+            android:id="@+id/rgTouchInputModes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/rbTrackpadMode"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:buttonTint="@color/touch_radio_tint"
+                android:paddingStart="14dp"
+                android:text="Trackpad mode"
+                android:textColor="#E8EAED"
+                android:textSize="15sp" />
+
+            <RadioButton
+                android:id="@+id/rbDirectTouchMode"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:buttonTint="@color/touch_radio_tint"
+                android:paddingStart="14dp"
+                android:text="Direct touch mode"
+                android:textColor="#E8EAED"
+                android:textSize="15sp" />
+
+            <RadioButton
+                android:id="@+id/rbTwoFingerPanZoom"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:buttonTint="@color/touch_radio_tint"
+                android:paddingStart="14dp"
+                android:text="Touch mode with two-finger pan &amp; zoom"
+                android:textColor="#E8EAED"
+                android:textSize="15sp" />
+
+            <RadioButton
+                android:id="@+id/rbThreeFingerPanZoom"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:buttonTint="@color/touch_radio_tint"
+                android:paddingStart="14dp"
+                android:text="Touch mode with three-finger pan &amp; zoom"
+                android:textColor="#E8EAED"
+                android:textSize="15sp" />
+        </RadioGroup>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="14dp"
+            android:layout_marginBottom="14dp"
+            android:background="#5F6368" />
+
+        <TextView
+            android:id="@+id/tvTouchModeDescription"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineSpacingExtra="3dp"
+            android:text="Use your touchscreen like a trackpad for precise control of the remote mouse pointer."
+            android:textColor="#E8EAED"
+            android:textSize="14sp" />
+
+        <!-- Trackpad Sensitivity & Tap Options -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="12dp"
+            android:background="#3C4043" />
+
+        <TextView
+            android:id="@+id/tvTouchSensitivityLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Trackpad speed: 1.35x"
+            android:textColor="#BDC1C6"
+            android:textSize="13sp" />
+
+        <SeekBar
+            android:id="@+id/seekTouchSensitivity"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:max="250"
+            android:progressTint="#8AB4F8"
+            android:thumbTint="#8AB4F8" />
+
+        <CheckBox
+            android:id="@+id/chkDialogTapToClick"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Tap to click (double-tap &amp; drag to select text)"
+            android:textColor="#E8EAED"
+            android:textSize="13sp"
+            app:buttonTint="#8AB4F8" />
+
+        <CheckBox
+            android:id="@+id/chkDialogTwoFingerRightClick"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Two-finger tap for Right Click"
+            android:textColor="#E8EAED"
+            android:textSize="13sp"
+            app:buttonTint="#8AB4F8" />
+
+    </LinearLayout>
+</ScrollView>

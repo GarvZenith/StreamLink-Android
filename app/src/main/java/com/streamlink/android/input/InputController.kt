@@ -23,6 +23,8 @@ class InputController(
     private var lastY = 0f
     private var downTime = 0L
     private var lastTapTime = 0L
+    private var cursorX = screenW / 2f
+    private var cursorY = screenH / 2f
     private var lastScrollTime = 0L
 
     private val tapSlop = 25f
@@ -32,6 +34,10 @@ class InputController(
 
     fun handle(e: JSONObject) {
         when (e.optString("type")) {
+            "mousemove_rel" -> {
+                cursorX = (cursorX + e.optDouble("dx", 0.0).toFloat()).coerceIn(0f, maxOf(1f, screenW.toFloat()))
+                cursorY = (cursorY + e.optDouble("dy", 0.0).toFloat()).coerceIn(0f, maxOf(1f, screenH.toFloat()))
+            }
             "mousedown", "touchstart" -> onDown(px(e), py(e))
             "mousemove", "touchmove" -> onMove(px(e), py(e))
             "mouseup", "touchend" -> onUp(px(e), py(e))
@@ -51,8 +57,19 @@ class InputController(
         }
     }
 
-    private fun px(e: JSONObject) = (e.optDouble("xPercent", 0.0).coerceIn(0.0, 1.0) * screenW).toFloat()
-    private fun py(e: JSONObject) = (e.optDouble("yPercent", 0.0).coerceIn(0.0, 1.0) * screenH).toFloat()
+    private fun px(e: JSONObject): Float {
+        if (!e.has("xPercent")) return cursorX
+        val v = (e.optDouble("xPercent", 0.0).coerceIn(0.0, 1.0) * screenW).toFloat()
+        cursorX = v
+        return v
+    }
+
+    private fun py(e: JSONObject): Float {
+        if (!e.has("yPercent")) return cursorY
+        val v = (e.optDouble("yPercent", 0.0).coerceIn(0.0, 1.0) * screenH).toFloat()
+        cursorY = v
+        return v
+    }
 
     private fun onDown(x: Float, y: Float) {
         pressed = true; moved = false

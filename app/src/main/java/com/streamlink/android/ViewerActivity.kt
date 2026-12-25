@@ -42,6 +42,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.streamlink.android.databinding.ActivityViewerBinding
+import com.streamlink.android.databinding.DialogConfigureTouchInputBinding
 import com.streamlink.android.input.CoordinateMapper
 import com.streamlink.android.signaling.SignalingClient
 import com.streamlink.android.util.PairedDevice
@@ -60,6 +61,34 @@ import kotlin.math.hypot
 
 class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
 
+    enum class TouchInputMode(val prefValue: String, val label: String, val description: String) {
+        TRACKPAD(
+            "trackpad",
+            "Trackpad mode",
+            "Use your touchscreen like a trackpad for precise control of the remote mouse pointer."
+        ),
+        DIRECT_TOUCH(
+            "direct_touch",
+            "Direct touch mode",
+            "Tap to click or drag directly on the remote screen at the point touched."
+        ),
+        TWO_FINGER_PAN_ZOOM(
+            "two_finger_pan_zoom",
+            "Touch mode with two-finger pan & zoom",
+            "Tap to click or drag directly at the point touched; drag with two fingers to pan and pinch to zoom."
+        ),
+        THREE_FINGER_PAN_ZOOM(
+            "three_finger_pan_zoom",
+            "Touch mode with three-finger pan & zoom",
+            "Tap to click or drag directly; use two fingers to scroll, and drag or pinch with three fingers to pan and zoom."
+        );
+
+        companion object {
+            fun fromPref(value: String?): TouchInputMode =
+                values().firstOrNull { it.prefValue == value } ?: TRACKPAD
+        }
+    }
+
     private lateinit var binding: ActivityViewerBinding
     private var signaling: SignalingClient? = null
     private var webRtcClient: WebRtcClient? = null
@@ -71,12 +100,16 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
 
     private val mapper = CoordinateMapper()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var isTouchpadMode = true
+    private var touchInputMode = TouchInputMode.TRACKPAD
+    private var lastTouchSubMode = TouchInputMode.DIRECT_TOUCH
+    private val isTouchpadMode: Boolean
+        get() = touchInputMode == TouchInputMode.TRACKPAD
     private var isFirstFrameRendered = false
     private var isRelativeMouseMode = false
     private var isToolbarPinned = false
     private var isFullscreen = false
     private var isDarkTheme = true
+    private var isSyncingOnScreenInput = false
     private var sendSystemKeys = true
     private var syncClipboard = true
     private var volUpMapCopy = false
@@ -153,6 +186,13 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
         binding = ActivityViewerBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        val viewerPrefs = getSharedPreferences("streamlink_viewer", Context.MODE_PRIVATE)
+        touchInputMode = TouchInputMode.fromPref(viewerPrefs.getString("touch_input_mode", TouchInputMode.TRACKPAD.prefValue))
+        if (touchInputMode != TouchInputMode.TRACKPAD) lastTouchSubMode = touchInputMode
+        touchpadSensitivity = viewerPrefs.getFloat("touchpad_sensitivity", 1.35f).coerceIn(0.5f, 3.0f)
+        tapToClickEnabled = viewerPrefs.getBoolean("tap_to_click", true)
+        twoFingerRightClickEnabled = viewerPrefs.getBoolean("two_finger_right_click", true)
+
         roomCode = intent.getStringExtra(EXTRA_ROOM_CODE) ?: ""
         remoteDeviceName = intent.getStringExtra(EXTRA_DEVICE_NAME) ?: "Remote Device"
         if (roomCode.isEmpty()) {
@@ -166,6 +206,8 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
         initToolbar()
         initSendTextBar()
         initOptionsDrawer()
+        setOnScreenInputVisible(false, requestIme = false)
+        updateTouchModeUi()
 
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.addPrimaryClipChangedListener(clipListener)
@@ -209,7 +251,7 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun initTouchController() {
-        var activeModeTouchpad = isTouchpadMode
+        var activeMode = touchInputMode
         var lastX = 0f
         var lastY = 0f
         var downX = 0f
@@ -217,24 +259,68 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
         var downTime = 0L
         var moved = false
         var maxPointers = 1
+        var curPointerCount = 0
         var isDragging = false
-        var lastTapUpTime = 0L
+        var doubleTapDragCandidate = false
+        var lastStationaryTapUpTime = 0L
         var lastMoveEmitTime = 0L
-        var twoFingerLastX = 0f
-        var twoFingerLastY = 0f
-        var twoFingerPrevSpan = 0f
+        var remDx = 0f
+        var remDy = 0f
+        var multiLastX = 0f
+        var multiLastY = 0f
+        var multiPrevSpan = 0f
         var isMultiTouch = false
         var directDownSent = false
 
         fun spanOf(e: MotionEvent): Float {
             if (e.pointerCount < 2) return 0f
-            return hypot((e.getX(1) - e.getX(0)).toDouble(), (e.getY(1) - e.getY(0)).toDouble()).toFloat()
+            var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
+            var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+            for (i in 0 until e.pointerCount) {
+                val px = e.getX(i); val py = e.getY(i)
+                if (px < minX) minX = px; if (px > maxX) maxX = px
+                if (py < minY) minY = py; if (py > maxY) maxY = py
+            }
+            return hypot((maxX - minX).toDouble(), (maxY - minY).toDouble()).toFloat()
+        }
+
+        fun centroidOf(e: MotionEvent): Pair<Float, Float> {
+            var sx = 0f; var sy = 0f
+            val n = e.pointerCount.coerceAtLeast(1)
+            for (i in 0 until n) {
+                sx += e.getX(i); sy += e.getY(i)
+            }
+            return Pair(sx / n, sy / n)
+        }
+
+        fun flushRelativeCursorDelta(viewW: Float) {
+            val scaleFactor = maxOf(1f, mapper.videoWidth / maxOf(1f, viewW)) * touchpadSensitivity
+            // Accumulate integer delta so tiny finger movements aren't lost across frames
+            val dxInt = remDx.toInt()
+            val dyInt = remDy.toInt()
+            if (dxInt == 0 && dyInt == 0) return
+            remDx -= dxInt
+            remDy -= dyInt
+            lastMoveEmitTime = System.currentTimeMillis()
+            webRtcClient?.sendInput(
+                JSONObject()
+                    .put("type", "mousemove_rel")
+                    .put("dx", dxInt)
+                    .put("dy", dyInt)
+                    .put("raw", isRelativeMouseMode)
+            )
+            // Keep scaleFactor variable used cleanly if needed in debug
+            if (scaleFactor < 0f) remDx = 0f
         }
 
         val scaleDetector = ScaleGestureDetector(
             this,
             object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    // In THREE_FINGER_PAN_ZOOM, 2 fingers are strictly reserved for scrolling/right-click.
+                    if (activeMode == TouchInputMode.THREE_FINGER_PAN_ZOOM && curPointerCount < 3) {
+                        return false
+                    }
                     val prev = mapper.zoomScale
                     mapper.zoomScale = (prev * detector.scaleFactor).coerceIn(1f, 4f)
                     if (mapper.zoomScale <= 1.02f) {
@@ -252,11 +338,12 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
 
         binding.touchOverlay.setOnTouchListener { v, event ->
             mapper.updateViewSize(v.width.toFloat(), v.height.toFloat())
+            curPointerCount = event.pointerCount
             scaleDetector.onTouchEvent(event)
 
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    activeModeTouchpad = isTouchpadMode
+                    activeMode = touchInputMode
                     downX = event.x
                     downY = event.y
                     lastX = event.x
@@ -266,19 +353,15 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                     maxPointers = 1
                     isMultiTouch = false
                     directDownSent = false
+                    isDragging = false
+                    remDx = 0f
+                    remDy = 0f
 
-                    if (activeModeTouchpad) {
-                        if (System.currentTimeMillis() - lastTapUpTime < 260L) {
-                            isDragging = true
-                            webRtcClient?.sendInput(
-                                JSONObject()
-                                    .put("type", "mousedown")
-                                    .put("xPercent", mapper.cursorXPercent.toDouble())
-                                    .put("yPercent", mapper.cursorYPercent.toDouble())
-                                    .put("button", "left")
-                            )
-                        }
+                    if (activeMode == TouchInputMode.TRACKPAD) {
+                        // Do NOT fire mousedown on initial down; wait to see if user drags after a stationary tap
+                        doubleTapDragCandidate = (System.currentTimeMillis() - lastStationaryTapUpTime) < 260L
                     } else {
+                        doubleTapDragCandidate = false
                         val (xp, yp) = mapper.mapDirectTouch(event.x, event.y)
                         directDownSent = true
                         webRtcClient?.sendInput(
@@ -295,8 +378,9 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                     maxPointers = maxOf(maxPointers, event.pointerCount)
                     if (event.pointerCount >= 2) {
                         isMultiTouch = true
-                        // Cancel any direct-touch single-finger press so 2-finger zoom/scroll doesn't drag remote UI
-                        if (!activeModeTouchpad && directDownSent) {
+                        doubleTapDragCandidate = false
+                        // Cancel any direct-touch single-finger press so multi-finger zoom/pan/scroll doesn't drag remote UI
+                        if (directDownSent) {
                             directDownSent = false
                             val (xp, yp) = mapper.mapDirectTouch(event.getX(0), event.getY(0))
                             webRtcClient?.sendInput(
@@ -307,40 +391,72 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                                     .put("button", "left")
                             )
                         }
-                        twoFingerLastX = (event.getX(0) + event.getX(1)) / 2f
-                        twoFingerLastY = (event.getY(0) + event.getY(1)) / 2f
-                        twoFingerPrevSpan = spanOf(event)
+                        if (isDragging) {
+                            isDragging = false
+                            webRtcClient?.sendInput(JSONObject().put("type", "mouseup").put("button", "left"))
+                        }
+                        val (cx, cy) = centroidOf(event)
+                        multiLastX = cx
+                        multiLastY = cy
+                        multiPrevSpan = spanOf(event)
                     }
                 }
 
                 MotionEvent.ACTION_MOVE -> {
                     maxPointers = maxOf(maxPointers, event.pointerCount)
                     if (event.pointerCount >= 2) {
-                        val midX = (event.getX(0) + event.getX(1)) / 2f
-                        val midY = (event.getY(0) + event.getY(1)) / 2f
+                        val (midX, midY) = centroidOf(event)
                         val curSpan = spanOf(event)
-                        val dx = midX - twoFingerLastX
-                        val dy = midY - twoFingerLastY
-                        val spanDelta = abs(curSpan - twoFingerPrevSpan)
-                        twoFingerLastX = midX
-                        twoFingerLastY = midY
-                        twoFingerPrevSpan = curSpan
-                        moved = true
+                        val dx = midX - multiLastX
+                        val dy = midY - multiLastY
+                        val spanDelta = abs(curSpan - multiPrevSpan)
+                        multiLastX = midX
+                        multiLastY = midY
+                        multiPrevSpan = curSpan
+                        if (abs(dx) > 3f || abs(dy) > 3f || spanDelta > 5f) moved = true
 
-                        if (mapper.zoomScale > 1.02f && spanDelta < 14f) {
-                            // Pan zoomed viewport when 2 fingers drag while zoomed in, AND still scroll if user wants unzoomed scroll
-                            mapper.panX += dx
-                            mapper.panY += dy
-                            clampPanOffsets()
-                            applySurfaceTransform()
-                        }
-                        if (spanDelta < 14f && (abs(dy) > 4f || abs(dx) > 4f)) {
-                            webRtcClient?.sendInput(
-                                JSONObject()
-                                    .put("type", "scroll")
-                                    .put("deltaY", (-dy * 3.0).toDouble())
-                                    .put("deltaX", (-dx * 2.0).toDouble())
-                            )
+                        when (activeMode) {
+                            TouchInputMode.TWO_FINGER_PAN_ZOOM -> {
+                                if (spanDelta < 18f) {
+                                    mapper.panX += dx
+                                    mapper.panY += dy
+                                    clampPanOffsets()
+                                    applySurfaceTransform()
+                                }
+                            }
+                            TouchInputMode.THREE_FINGER_PAN_ZOOM -> {
+                                if (event.pointerCount >= 3) {
+                                    if (spanDelta < 18f) {
+                                        mapper.panX += dx
+                                        mapper.panY += dy
+                                        clampPanOffsets()
+                                        applySurfaceTransform()
+                                    }
+                                } else if (abs(dy) > 4f || abs(dx) > 4f) {
+                                    webRtcClient?.sendInput(
+                                        JSONObject()
+                                            .put("type", "scroll")
+                                            .put("deltaY", (-dy * 3.0).toDouble())
+                                            .put("deltaX", (-dx * 2.0).toDouble())
+                                    )
+                                }
+                            }
+                            else -> {
+                                if (mapper.zoomScale > 1.02f && spanDelta < 14f) {
+                                    mapper.panX += dx
+                                    mapper.panY += dy
+                                    clampPanOffsets()
+                                    applySurfaceTransform()
+                                }
+                                if (spanDelta < 14f && (abs(dy) > 4f || abs(dx) > 4f)) {
+                                    webRtcClient?.sendInput(
+                                        JSONObject()
+                                            .put("type", "scroll")
+                                            .put("deltaY", (-dy * 3.0).toDouble())
+                                            .put("deltaX", (-dx * 2.0).toDouble())
+                                    )
+                                }
+                            }
                         }
                         return@setOnTouchListener true
                     }
@@ -351,37 +467,25 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                     val dy = event.y - lastY
                     lastX = event.x
                     lastY = event.y
-                    if (hypot((event.x - downX).toDouble(), (event.y - downY).toDouble()) > 12.0) {
+                    if (hypot((event.x - downX).toDouble(), (event.y - downY).toDouble()) > 14.0) {
                         moved = true
                     }
 
                     val now = System.currentTimeMillis()
-                    if (activeModeTouchpad) {
-                        if (isRelativeMouseMode) {
-                            if (now - lastMoveEmitTime >= 16L) {
-                                lastMoveEmitTime = now
-                                webRtcClient?.sendInput(
-                                    JSONObject()
-                                        .put("type", "mousemove_rel")
-                                        .put("dx", (dx * touchpadSensitivity).toDouble())
-                                        .put("dy", (dy * touchpadSensitivity).toDouble())
-                                        .put("raw", true)
-                                )
-                            }
-                        } else {
-                            val (cx, cy) = mapper.applyTouchpadDelta(dx, dy, touchpadSensitivity)
-                            updateVirtualCursorView()
-                            if (now - lastMoveEmitTime >= 16L) {
-                                lastMoveEmitTime = now
-                                webRtcClient?.sendInput(
-                                    JSONObject()
-                                        .put("type", "mousemove")
-                                        .put("xPercent", cx.toDouble())
-                                        .put("yPercent", cy.toDouble())
-                                )
-                            }
+                    if (activeMode == TouchInputMode.TRACKPAD) {
+                        // Only engage left mouse button hold after an explicit double-tap + move!
+                        // Normal single-finger sliding NEVER selects text.
+                        if (doubleTapDragCandidate && moved && !isDragging) {
+                            isDragging = true
+                            webRtcClient?.sendInput(JSONObject().put("type", "mousedown").put("button", "left"))
                         }
-                    } else if (now - lastMoveEmitTime >= 20L) {
+                        val scaleFactor = maxOf(1f, mapper.videoWidth / maxOf(1f, v.width.toFloat())) * touchpadSensitivity
+                        remDx += dx * scaleFactor
+                        remDy += dy * scaleFactor
+                        if (now - lastMoveEmitTime >= 12L) {
+                            flushRelativeCursorDelta(v.width.toFloat())
+                        }
+                    } else if (now - lastMoveEmitTime >= 18L) {
                         lastMoveEmitTime = now
                         val (xp, yp) = mapper.mapDirectTouch(event.x, event.y)
                         webRtcClient?.sendInput(
@@ -395,46 +499,51 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
 
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val elapsed = System.currentTimeMillis() - downTime
-                    if (activeModeTouchpad) {
+                    if (activeMode == TouchInputMode.TRACKPAD) {
+                        flushRelativeCursorDelta(v.width.toFloat())
                         if (isDragging) {
                             isDragging = false
+                            doubleTapDragCandidate = false
+                            lastStationaryTapUpTime = 0L
+                            webRtcClient?.sendInput(JSONObject().put("type", "mouseup").put("button", "left"))
+                        } else if (!moved && elapsed < 300L) {
+                            if (maxPointers >= 2 && twoFingerRightClickEnabled) {
+                                lastStationaryTapUpTime = 0L
+                                webRtcClient?.sendInput(JSONObject().put("type", "click").put("button", "right"))
+                            } else if (doubleTapDragCandidate) {
+                                doubleTapDragCandidate = false
+                                lastStationaryTapUpTime = 0L
+                                webRtcClient?.sendInput(JSONObject().put("type", "click").put("button", "left"))
+                            } else if (tapToClickEnabled) {
+                                lastStationaryTapUpTime = System.currentTimeMillis()
+                                webRtcClient?.sendInput(JSONObject().put("type", "click").put("button", "left"))
+                            }
+                        } else {
+                            // Finger moved after touching (normal cursor glide) -> do not treat next touch as double-tap drag
+                            doubleTapDragCandidate = false
+                            lastStationaryTapUpTime = 0L
+                        }
+                    } else {
+                        if (maxPointers >= 2 && !moved && elapsed < 300L && twoFingerRightClickEnabled) {
+                            val (xp, yp) = mapper.mapDirectTouch(event.getX(0), event.getY(0))
+                            webRtcClient?.sendInput(
+                                JSONObject()
+                                    .put("type", "click")
+                                    .put("xPercent", xp.toDouble())
+                                    .put("yPercent", yp.toDouble())
+                                    .put("button", "right")
+                            )
+                        } else if (directDownSent) {
+                            directDownSent = false
+                            val (xp, yp) = mapper.mapDirectTouch(event.x, event.y)
                             webRtcClient?.sendInput(
                                 JSONObject()
                                     .put("type", "mouseup")
-                                    .put("xPercent", mapper.cursorXPercent.toDouble())
-                                    .put("yPercent", mapper.cursorYPercent.toDouble())
+                                    .put("xPercent", xp.toDouble())
+                                    .put("yPercent", yp.toDouble())
                                     .put("button", "left")
                             )
-                        } else if (!moved && elapsed < 300L) {
-                            if (maxPointers >= 2 && twoFingerRightClickEnabled) {
-                                webRtcClient?.sendInput(
-                                    JSONObject()
-                                        .put("type", "click")
-                                        .put("xPercent", mapper.cursorXPercent.toDouble())
-                                        .put("yPercent", mapper.cursorYPercent.toDouble())
-                                        .put("button", "right")
-                                )
-                            } else if (tapToClickEnabled) {
-                                lastTapUpTime = System.currentTimeMillis()
-                                webRtcClient?.sendInput(
-                                    JSONObject()
-                                        .put("type", "click")
-                                        .put("xPercent", mapper.cursorXPercent.toDouble())
-                                        .put("yPercent", mapper.cursorYPercent.toDouble())
-                                        .put("button", "left")
-                                )
-                            }
                         }
-                    } else if (directDownSent) {
-                        directDownSent = false
-                        val (xp, yp) = mapper.mapDirectTouch(event.x, event.y)
-                        webRtcClient?.sendInput(
-                            JSONObject()
-                                .put("type", "mouseup")
-                                .put("xPercent", xp.toDouble())
-                                .put("yPercent", yp.toDouble())
-                                .put("button", "left")
-                        )
                     }
                 }
             }
@@ -460,14 +569,49 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
     }
 
     private fun updateVirtualCursorView() {
-        if (!isFirstFrameRendered || !isTouchpadMode || isRelativeMouseMode) {
-            binding.virtualCursor.visibility = View.GONE
-            return
+        // Show only the remote laptop/PC OS cursor captured inside the stream (never render a duplicate local arrow)
+        binding.virtualCursor.visibility = View.GONE
+    }
+
+    private fun setTouchInputMode(mode: TouchInputMode, showToast: Boolean = false) {
+        touchInputMode = mode
+        if (mode != TouchInputMode.TRACKPAD) {
+            lastTouchSubMode = mode
         }
-        binding.virtualCursor.visibility = View.VISIBLE
-        val (vx, vy) = mapper.getCursorViewPosition()
-        binding.virtualCursor.translationX = vx
-        binding.virtualCursor.translationY = vy
+        getSharedPreferences("streamlink_viewer", Context.MODE_PRIVATE)
+            .edit()
+            .putString("touch_input_mode", mode.prefValue)
+            .apply()
+        updateTouchModeUi()
+        if (showToast) {
+            Toast.makeText(this, mode.label, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun updateTouchModeUi() {
+        binding.btnToolTouchMode.setColorFilter(
+            if (isTouchpadMode) Color.parseColor("#8AB4F8") else Color.WHITE
+        )
+        updateVirtualCursorView()
+    }
+
+    private fun setOnScreenInputVisible(visible: Boolean, requestIme: Boolean = visible) {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        binding.sendTextBar.visibility = if (visible) View.VISIBLE else View.GONE
+        binding.btnToolKeyboard.setColorFilter(
+            if (visible) Color.parseColor("#8AB4F8") else Color.WHITE
+        )
+        if (binding.drawerInclude.chkOnScreenInput.isChecked != visible) {
+            isSyncingOnScreenInput = true
+            binding.drawerInclude.chkOnScreenInput.isChecked = visible
+            isSyncingOnScreenInput = false
+        }
+        if (visible && requestIme) {
+            focusSendTextKeyboard()
+        } else if (!visible) {
+            binding.etSendText.clearFocus()
+            imm.hideSoftInputFromWindow(binding.etSendText.windowToken, 0)
+        }
     }
 
     private fun clampPanOffsets() {
@@ -500,24 +644,16 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
 
         binding.btnToolKeyboard.setOnClickListener {
             val currentlyVisible = binding.sendTextBar.visibility == View.VISIBLE
-            if (!currentlyVisible) {
-                binding.sendTextBar.visibility = View.VISIBLE
-                binding.drawerInclude.chkOnScreenInput.isChecked = true
-            }
-            focusSendTextKeyboard()
+            setOnScreenInputVisible(!currentlyVisible, requestIme = !currentlyVisible)
         }
 
         binding.btnToolTouchMode.setOnClickListener {
-            isTouchpadMode = !isTouchpadMode
-            updateVirtualCursorView()
-            binding.btnToolTouchMode.setColorFilter(
-                if (isTouchpadMode) Color.parseColor("#8AB4F8") else Color.WHITE
-            )
-            Toast.makeText(
-                this,
-                if (isTouchpadMode) "Touchpad Mode (Move cursor, 2-finger scroll/right-click)" else "Direct Touch Mode",
-                Toast.LENGTH_SHORT
-            ).show()
+            val next = if (isTouchpadMode) lastTouchSubMode else TouchInputMode.TRACKPAD
+            setTouchInputMode(next, showToast = true)
+        }
+        binding.btnToolTouchMode.setOnLongClickListener {
+            showTouchInputDialog()
+            true
         }
 
         binding.btnToolPin.setOnClickListener {
@@ -684,7 +820,9 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
             updateVirtualCursorView()
         }
         d.chkOnScreenInput.setOnCheckedChangeListener { _, isChecked ->
-            binding.sendTextBar.visibility = if (isChecked) View.VISIBLE else View.GONE
+            if (!isSyncingOnScreenInput) {
+                setOnScreenInputVisible(isChecked, requestIme = isChecked)
+            }
         }
 
         // Displays spinner
@@ -841,43 +979,60 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
     }
 
     private fun showTouchInputDialog() {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 12)
-        }
-        val tvSens = TextView(this).apply { text = "Touchpad Sensitivity: ${String.format("%.2fx", touchpadSensitivity)}" }
-        val seek = SeekBar(this).apply {
-            max = 250
-            progress = ((touchpadSensitivity - 0.5f) * 100).toInt().coerceIn(0, 250)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                    touchpadSensitivity = 0.5f + p / 100f
-                    tvSens.text = "Touchpad Sensitivity: ${String.format("%.2fx", touchpadSensitivity)}"
-                }
-                override fun onStartTrackingTouch(s: SeekBar?) {}
-                override fun onStopTrackingTouch(s: SeekBar?) {}
-            })
-        }
-        val chkTap = CheckBox(this).apply {
-            text = "Tap to click"
-            isChecked = tapToClickEnabled
-            setOnCheckedChangeListener { _, c -> tapToClickEnabled = c }
-        }
-        val chkTwoRight = CheckBox(this).apply {
-            text = "Two-finger tap for Right Click"
-            isChecked = twoFingerRightClickEnabled
-            setOnCheckedChangeListener { _, c -> twoFingerRightClickEnabled = c }
-        }
-        container.addView(tvSens)
-        container.addView(seek)
-        container.addView(chkTap)
-        container.addView(chkTwoRight)
+        val db = DialogConfigureTouchInputBinding.inflate(layoutInflater)
+        val prefs = getSharedPreferences("streamlink_viewer", Context.MODE_PRIVATE)
 
-        AlertDialog.Builder(this)
-            .setTitle("Configure Touch Input")
-            .setView(container)
-            .setPositiveButton("Done", null)
-            .show()
+        fun checkedIdFor(mode: TouchInputMode) = when (mode) {
+            TouchInputMode.TRACKPAD -> db.rbTrackpadMode.id
+            TouchInputMode.DIRECT_TOUCH -> db.rbDirectTouchMode.id
+            TouchInputMode.TWO_FINGER_PAN_ZOOM -> db.rbTwoFingerPanZoom.id
+            TouchInputMode.THREE_FINGER_PAN_ZOOM -> db.rbThreeFingerPanZoom.id
+        }
+
+        db.rgTouchInputModes.check(checkedIdFor(touchInputMode))
+        db.tvTouchModeDescription.text = touchInputMode.description
+
+        db.rgTouchInputModes.setOnCheckedChangeListener { _, checkedId ->
+            val selected = when (checkedId) {
+                db.rbDirectTouchMode.id -> TouchInputMode.DIRECT_TOUCH
+                db.rbTwoFingerPanZoom.id -> TouchInputMode.TWO_FINGER_PAN_ZOOM
+                db.rbThreeFingerPanZoom.id -> TouchInputMode.THREE_FINGER_PAN_ZOOM
+                else -> TouchInputMode.TRACKPAD
+            }
+            db.tvTouchModeDescription.text = selected.description
+            setTouchInputMode(selected)
+        }
+
+        db.tvTouchSensitivityLabel.text = "Trackpad speed: ${String.format("%.2fx", touchpadSensitivity)}"
+        db.seekTouchSensitivity.progress = ((touchpadSensitivity - 0.5f) * 100).toInt().coerceIn(0, 250)
+        db.seekTouchSensitivity.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                touchpadSensitivity = 0.5f + p / 100f
+                db.tvTouchSensitivityLabel.text = "Trackpad speed: ${String.format("%.2fx", touchpadSensitivity)}"
+                prefs.edit().putFloat("touchpad_sensitivity", touchpadSensitivity).apply()
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+
+        db.chkDialogTapToClick.isChecked = tapToClickEnabled
+        db.chkDialogTapToClick.setOnCheckedChangeListener { _, checked ->
+            tapToClickEnabled = checked
+            prefs.edit().putBoolean("tap_to_click", checked).apply()
+        }
+
+        db.chkDialogTwoFingerRightClick.isChecked = twoFingerRightClickEnabled
+        db.chkDialogTwoFingerRightClick.setOnCheckedChangeListener { _, checked ->
+            twoFingerRightClickEnabled = checked
+            prefs.edit().putBoolean("two_finger_right_click", checked).apply()
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(db.root)
+            .create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        db.btnTouchDialogClose.setOnClickListener { dialog.dismiss() }
+        dialog.show()
     }
 
     private fun applyTheme() {
