@@ -321,15 +321,19 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                     if (activeMode == TouchInputMode.THREE_FINGER_PAN_ZOOM && curPointerCount < 3) {
                         return false
                     }
-                    val prev = mapper.zoomScale
-                    mapper.zoomScale = (prev * detector.scaleFactor).coerceIn(1f, 4f)
-                    if (mapper.zoomScale <= 1.02f) {
-                        mapper.zoomScale = 1f
-                        mapper.panX = 0f
-                        mapper.panY = 0f
-                    } else {
-                        clampPanOffsets()
-                    }
+                    val viewW = binding.touchOverlay.width.toFloat().coerceAtLeast(1f)
+                    val viewH = binding.touchOverlay.height.toFloat().coerceAtLeast(1f)
+                    val surfW = binding.surfaceView.width.toFloat().coerceAtLeast(1f)
+                    val surfH = binding.surfaceView.height.toFloat().coerceAtLeast(1f)
+                    mapper.applyZoomAroundFocus(
+                        newScale = mapper.zoomScale * detector.scaleFactor,
+                        focusX = detector.focusX,
+                        focusY = detector.focusY,
+                        viewW = viewW,
+                        viewH = viewH,
+                        surfaceW = surfW,
+                        surfaceH = surfH
+                    )
                     applySurfaceTransform()
                     return true
                 }
@@ -442,13 +446,15 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                                 }
                             }
                             else -> {
-                                if (mapper.zoomScale > 1.02f && spanDelta < 14f) {
+                                // In Trackpad / Direct Touch mode:
+                                // - 2-finger drag ONLY scrolls the remote app (keeps zoomed viewport locked so whole screen never jumps up/down)
+                                // - 3-finger drag pans the zoomed viewport if zoomed in
+                                if (event.pointerCount >= 3 && mapper.zoomScale > 1.02f && spanDelta < 18f) {
                                     mapper.panX += dx
                                     mapper.panY += dy
                                     clampPanOffsets()
                                     applySurfaceTransform()
-                                }
-                                if (spanDelta < 14f && (abs(dy) > 4f || abs(dx) > 4f)) {
+                                } else if (event.pointerCount == 2 && spanDelta < 14f && (abs(dy) > 4f || abs(dx) > 4f)) {
                                     webRtcClient?.sendInput(
                                         JSONObject()
                                             .put("type", "scroll")
@@ -479,7 +485,8 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                             isDragging = true
                             webRtcClient?.sendInput(JSONObject().put("type", "mousedown").put("button", "left"))
                         }
-                        val scaleFactor = maxOf(1f, mapper.videoWidth / maxOf(1f, v.width.toFloat())) * touchpadSensitivity
+                        val zoomDamp = if (mapper.zoomScale > 1.02f) (1f / maxOf(1f, mapper.zoomScale * 0.7f)) else 1f
+                        val scaleFactor = maxOf(1f, mapper.videoWidth / maxOf(1f, v.width.toFloat())) * touchpadSensitivity * zoomDamp
                         remDx += dx * scaleFactor
                         remDy += dy * scaleFactor
                         if (now - lastMoveEmitTime >= 12L) {
@@ -615,10 +622,12 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
     }
 
     private fun clampPanOffsets() {
-        val maxPanX = maxOf(0f, binding.surfaceView.width * (mapper.zoomScale - 1f) / 2f)
-        val maxPanY = maxOf(0f, binding.surfaceView.height * (mapper.zoomScale - 1f) / 2f)
-        mapper.panX = mapper.panX.coerceIn(-maxPanX, maxPanX)
-        mapper.panY = mapper.panY.coerceIn(-maxPanY, maxPanY)
+        mapper.clampPan(
+            viewW = binding.touchOverlay.width.toFloat().coerceAtLeast(1f),
+            viewH = binding.touchOverlay.height.toFloat().coerceAtLeast(1f),
+            surfaceW = binding.surfaceView.width.toFloat().coerceAtLeast(1f),
+            surfaceH = binding.surfaceView.height.toFloat().coerceAtLeast(1f)
+        )
     }
 
     private fun applySurfaceTransform() {

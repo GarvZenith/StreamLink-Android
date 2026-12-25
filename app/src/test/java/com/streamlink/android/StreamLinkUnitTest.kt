@@ -61,6 +61,38 @@ class StreamLinkUnitTest {
     }
 
     @Test
+    fun coordinateMapper_zoomClamp_preventsVerticalDriftWhenHeightFitsViewport() {
+        val mapper = CoordinateMapper()
+        // Portrait phone (1080x2290) viewing 16:9 desktop surface (1080x608) at 2.0x zoom:
+        // scaledW = 2160 (> 1080 -> maxPanX = 540), scaledH = 1216 (< 2290 -> maxPanY = 0!)
+        mapper.applyZoomAroundFocus(
+            newScale = 2.0f,
+            focusX = 270f,
+            focusY = 1145f,
+            viewW = 1080f,
+            viewH = 2290f,
+            surfaceW = 1080f,
+            surfaceH = 608f
+        )
+        assertEquals(2.0f, mapper.zoomScale, 0.01f)
+        assertEquals(270f, mapper.panX, 0.5f)
+        assertEquals(0f, mapper.panY, 0.01f)
+
+        // Attempt extreme vertical/horizontal pan -> clamped strictly inside viewport overflow
+        mapper.panX = 5000f
+        mapper.panY = 5000f
+        mapper.clampPan(1080f, 2290f, 1080f, 608f)
+        assertEquals(540f, mapper.panX, 0.5f)
+        assertEquals(0f, mapper.panY, 0.01f)
+
+        // Pinching back down <= 1.02 resets pan cleanly to 0
+        mapper.applyZoomAroundFocus(1.01f, 540f, 1145f, 1080f, 2290f, 1080f, 608f)
+        assertEquals(1.0f, mapper.zoomScale, 0.001f)
+        assertEquals(0f, mapper.panX, 0.001f)
+        assertEquals(0f, mapper.panY, 0.001f)
+    }
+
+    @Test
     fun iceQueue_buffersEarlyCandidates_andDrainsFifoAfterRemoteSdp() {
         val queue = IceCandidateQueue<String>()
         val applied = mutableListOf<String>()

@@ -105,6 +105,50 @@ class CoordinateMapper {
     }
 
     /**
+     * Clamps pan offsets strictly to viewport overflow so the zoomed video never drifts
+     * inside letterbox margins or slides vertically when the scaled height still fits on screen.
+     */
+    fun clampPan(viewW: Float, viewH: Float, surfaceW: Float, surfaceH: Float) {
+        val scaledW = surfaceW * zoomScale
+        val scaledH = surfaceH * zoomScale
+        val maxPanX = max(0f, (scaledW - max(1f, viewW)) / 2f)
+        val maxPanY = max(0f, (scaledH - max(1f, viewH)) / 2f)
+        panX = panX.coerceIn(-maxPanX, maxPanX)
+        panY = panY.coerceIn(-maxPanY, maxPanY)
+    }
+
+    /**
+     * Updates zoom scale while keeping (focusX, focusY) anchored in place, then clamps pan.
+     */
+    fun applyZoomAroundFocus(
+        newScale: Float,
+        focusX: Float,
+        focusY: Float,
+        viewW: Float,
+        viewH: Float,
+        surfaceW: Float,
+        surfaceH: Float
+    ) {
+        val oldScale = zoomScale
+        val clampedScale = newScale.coerceIn(1f, 4f)
+        if (clampedScale <= 1.02f) {
+            zoomScale = 1f
+            panX = 0f
+            panY = 0f
+            return
+        }
+        val cx = viewW / 2f
+        val cy = viewH / 2f
+        val fx = focusX - cx
+        val fy = focusY - cy
+        val ratio = clampedScale / max(0.01f, oldScale)
+        panX = fx - (fx - panX) * ratio
+        panY = fy - (fy - panY) * ratio
+        zoomScale = clampedScale
+        clampPan(viewW, viewH, surfaceW, surfaceH)
+    }
+
+    /**
      * Returns the view pixel coordinate (x, y) corresponding to the current virtual cursor.
      */
     fun getCursorViewPosition(): Pair<Float, Float> {
