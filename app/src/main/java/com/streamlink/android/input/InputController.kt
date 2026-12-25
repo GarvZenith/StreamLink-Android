@@ -7,26 +7,25 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Received remote input events (wahi JSON schema jo web/desktop bhejte hain) ko is
- * Android device par apply karta hai. Preference: Shizuku (precise/full control) —
- * available na ho to AccessibilityService gestures — missing to Root shell.
- *
- * Gesture model: down..(moves)..up ko buffer karke ek tap ya swipe/drag banate hain.
- * De-duplicates mousedown+mouseup+click redundant double-taps.
+ * Translates incoming JSON remote input events into device actions via
+ * Shizuku (preferred if granted) -> AccessibilityService -> su fallback.
  */
 class InputController(
     @Volatile var screenW: Int,
     @Volatile var screenH: Int
 ) {
-    private var pressed = false
-    private var startX = 0f; private var startY = 0f
-    private var lastX = 0f; private var lastY = 0f
-    private var downTime = 0L
-    private var moved = false
-    private var lastTapTime = 0L
 
-    private val tapSlop = 48f
-    private val tapMaxMs = 500L
+    private var pressed = false
+    private var moved = false
+    private var startX = 0f
+    private var startY = 0f
+    private var lastX = 0f
+    private var lastY = 0f
+    private var downTime = 0L
+    private var lastTapTime = 0L
+    private var lastScrollTime = 0L
+
+    private val tapSlop = 25f
 
     private fun useShizuku() = ShizukuInjector.isAvailable()
     private fun acc() = RemoteInputAccessibilityService.instance
@@ -37,14 +36,23 @@ class InputController(
             "mousemove", "touchmove" -> onMove(px(e), py(e))
             "mouseup", "touchend" -> onUp(px(e), py(e))
             "click" -> onClick(px(e), py(e))
+            "dblclick" -> {
+                val x = px(e); val y = py(e)
+                tap(x, y)
+                tap(x, y)
+            }
             "scroll" -> onScroll(e.optDouble("deltaY", 0.0))
             "keydown" -> onKey(e)
-            "nav" -> onNav(e.optString("action"))   // Android viewer extension
+            "text" -> {
+                val txt = e.optString("text")
+                if (txt.isNotEmpty()) injectText(txt)
+            }
+            "nav" -> onNav(e.optString("action"))
         }
     }
 
-    private fun px(e: JSONObject) = (e.optDouble("xPercent", 0.0) * screenW).toFloat()
-    private fun py(e: JSONObject) = (e.optDouble("yPercent", 0.0) * screenH).toFloat()
+    private fun px(e: JSONObject) = (e.optDouble("xPercent", 0.0).coerceIn(0.0, 1.0) * screenW).toFloat()
+    private fun py(e: JSONObject) = (e.optDouble("yPercent", 0.0).coerceIn(0.0, 1.0) * screenH).toFloat()
 
     private fun onDown(x: Float, y: Float) {
         pressed = true; moved = false
@@ -77,7 +85,6 @@ class InputController(
     }
 
     private fun onClick(x: Float, y: Float) {
-        // Prevent double-tap if mousedown+mouseup already fired a tap recently
         if (System.currentTimeMillis() - lastTapTime > 350) {
             tap(x, y)
         }
@@ -106,12 +113,20 @@ class InputController(
 
     private fun onScroll(deltaY: Double) {
         if (abs(deltaY) < 1) return
+        val now = System.currentTimeMillis()
+        if (now - lastScrollTime < 140) return
+        lastScrollTime = now
         val cx = screenW / 2f
         val cy = screenH / 2f
-        val off = screenH * 0.25f
-        // wheel down (deltaY>0) => content niche => finger upar swipe
+        val off = screenH * 0.22f
         val (y1, y2) = if (deltaY > 0) Pair(cy + off, cy - off) else Pair(cy - off, cy + off)
-        swipe(cx, y1, cx, y2, 150)
+        swipe(cx, y1, cx, y2, 130)
+    }
+
+    private fun injectText(text: String) {
+        if (useShizuku()) ShizukuInjector.text(text)
+        else if (acc() != null) acc()?.typeText(text)
+        else execRootCommand("input text '$text'")
     }
 
     private fun onKey(e: JSONObject) {
@@ -124,15 +139,13 @@ class InputController(
                 KeyEvent.KEYCODE_BACK -> acc()?.globalBack()
                 KeyEvent.KEYCODE_HOME -> acc()?.globalHome()
                 KeyEvent.KEYCODE_DEL -> acc()?.backspace()
+                KeyEvent.KEYCODE_SPACE -> acc()?.typeText(" ")
                 else -> execRootCommand("input keyevent $kc")
             }
             return
         }
-        // Printable character -> text input
         if (key.length == 1 && !e.optBoolean("ctrlKey") && !e.optBoolean("altKey")) {
-            if (useShizuku()) ShizukuInjector.text(key)
-            else if (acc() != null) acc()?.typeText(key)
-            else execRootCommand("input text '$key'")
+            injectText(key)
         }
     }
 
@@ -155,7 +168,12 @@ class InputController(
         "ArrowRight" -> KeyEvent.KEYCODE_DPAD_RIGHT
         "Delete" -> KeyEvent.KEYCODE_FORWARD_DEL
         "Space" -> KeyEvent.KEYCODE_SPACE
-        else -> if (key == "Backspace") KeyEvent.KEYCODE_DEL else null
+        else -> when (key) {
+            "Backspace" -> KeyEvent.KEYCODE_DEL
+            "Enter" -> KeyEvent.KEYCODE_ENTER
+            " " -> KeyEvent.KEYCODE_SPACE
+            else -> null
+        }
     }
 
     private fun execRootCommand(cmd: String) {

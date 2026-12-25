@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/drawerScrollRoot"
+    android:layout_width="320dp"
+    android:layout_height="match_parent"
+    android:layout_gravity="end"
+    android:background="#1F1F1F"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:id="@+id/drawerContentRoot"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="28dp">
+
+        <!-- Close X Button -->
+        <ImageButton
+            android:id="@+id/btnDrawerClose"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="end"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Close Options"
+            android:src="@drawable/ic_close"
+            app:tint="#E2E8F0" />
+
+        <!-- Top Disconnect & Full-screen cards -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/btnDrawerDisconnect"
+                android:layout_width="0dp"
+                android:layout_height="76dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_drawer_btn"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@android:drawable/ic_lock_power_off"
+                    app:tint="#E2E8F0" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Disconnect"
+                    android:textColor="#E2E8F0"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/btnDrawerFullscreen"
+                android:layout_width="0dp"
+                android:layout_height="76dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_drawer_btn"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@drawable/ic_fullscreen"
+                    app:tint="#E2E8F0" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Full-screen"
+                    android:textColor="#E2E8F0"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="16dp" android:background="#33363A" />
+
+        <!-- SECTION: Session options -->
+        <LinearLayout
+            android:id="@+id/hdrSessionOptions"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Session options" android:textColor="#E2E8F0" android:textSize="14sp" android:textStyle="bold" />
+            <TextView android:id="@+id/arrowSessionOptions" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="^" android:textColor="#9AA0A6" android:textSize="16sp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/secSessionOptions" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <CheckBox android:id="@+id/chkScaleToFit" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="Scale to fit" android:textColor="#FFFFFF" android:textSize="14sp" app:buttonTint="#8AB4F8" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:layout_marginBottom="8dp" android:text="Keep whole remote desktop visible" android:textColor="#9AA0A6" android:textSize="12sp" />
+
+            <CheckBox android:id="@+id/chkHighDpi" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="false" android:text="High-DPI mode" android:textColor="#FFFFFF" android:textSize="14sp" app:buttonTint="#8AB4F8" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:layout_marginBottom="8dp" android:text="Enabling this on high-DPI displays will result in a crisper image, but the remote desktop UI scale may need to be increased." android:textColor="#9AA0A6" android:textSize="12sp" />
+
+            <CheckBox android:id="@+id/chkResizeToFit" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="false" android:text="Resize to fit" android:textColor="#FFFFFF" android:textSize="14sp" app:buttonTint="#8AB4F8" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:layout_marginBottom="8dp" android:text="Update remote resolution to match window" android:textColor="#9AA0A6" android:textSize="12sp" />
+        </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="8dp" android:background="#33363A" />
+
+        <!-- SECTION: Video -->
+        <LinearLayout
+            android:id="@+id/hdrVideo"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Video" android:textColor="#E2E8F0" android:textSize="14sp" android:textStyle="bold" />
+            <TextView android:id="@+id/arrowVideo" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="^" android:textColor="#9AA0A6" android:textSize="16sp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/secVideo" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:text="Video codec" android:textColor="#FFFFFF" android:textSize="14sp" />
+            <Spinner android:id="@+id/spVideoCodec" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginStart="30dp" android:backgroundTint="#E2E8F0" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:layout_marginBottom="10dp" android:text="Optimal performance with low network bandwidth usage." android:textColor="#9AA0A6" android:textSize="12sp" />
+
+            <CheckBox android:id="@+id/chkHighQualityColor" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="false" android:text="High-quality color" android:textColor="#FFFFFF" android:textSize="14sp" app:buttonTint="#8AB4F8" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:layout_marginBottom="10dp" android:text="Enable full-resolution color encoding on the host." android:textColor="#9AA0A6" android:textSize="12sp" />
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:text="Maximum framerate" android:textColor="#FFFFFF" android:textSize="14sp" />
+            <Spinner android:id="@+id/spMaxFramerate" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginStart="30dp" android:backgroundTint="#E2E8F0" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:layout_marginBottom="10dp" android:text="Higher frame rates typically increase responsiveness but also require more network bandwidth and host-side resources." android:textColor="#9AA0A6" android:textSize="12sp" />
+
+            <CheckBox android:id="@+id/chkSmoothScaling" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="Smooth scaling" android:textColor="#FFFFFF" android:textSize="14sp" app:buttonTint="#8AB4F8" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:layout_marginBottom="8dp" android:text="Disabling this setting may improve the clarity of text on a high-resolution screen" android:textColor="#9AA0A6" android:textSize="12sp" />
+        </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="8dp" android:background="#33363A" />
+
+        <!-- SECTION: Input controls -->
+        <LinearLayout
+            android:id="@+id/hdrInputControls"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Input controls" android:textColor="#E2E8F0" android:textSize="14sp" android:textStyle="bold" />
+            <TextView android:id="@+id/arrowInputControls" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="^" android:textColor="#9AA0A6" android:textSize="16sp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/secInputControls" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <CheckBox android:id="@+id/chkSendSystemKeys" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="Send system keys" android:textColor="#FFFFFF" android:textSize="14sp" app:buttonTint="#8AB4F8" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:layout_marginBottom="10dp" android:text="While in full-screen mode, send system-wide keyboard shortcuts such as Alt+Tab to the remote computer." android:textColor="#9AA0A6" android:textSize="12sp" />
+
+            <!-- Press Ctrl + Alt + Del -->
+            <LinearLayout
+                android:id="@+id/btnCtrlAltDel"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/bg_drawer_btn"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Press " android:textColor="#FFFFFF" android:textSize="13sp" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_keycap" android:paddingHorizontal="6dp" android:paddingVertical="2dp" android:text="Ctrl" android:textColor="#E2E8F0" android:textSize="12sp" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text=" + " android:textColor="#9AA0A6" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_keycap" android:paddingHorizontal="6dp" android:paddingVertical="2dp" android:text="Alt" android:textColor="#E2E8F0" android:textSize="12sp" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text=" + " android:textColor="#9AA0A6" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_keycap" android:paddingHorizontal="6dp" android:paddingVertical="2dp" android:text="Del" android:textColor="#E2E8F0" android:textSize="12sp" />
+            </LinearLayout>
+
+            <!-- Press PrtScr -->
+            <LinearLayout
+                android:id="@+id/btnPrtScr"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/bg_drawer_btn"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Press " android:textColor="#FFFFFF" android:textSize="13sp" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_keycap" android:paddingHorizontal="6dp" android:paddingVertical="2dp" android:text="PrtScr" android:textColor="#E2E8F0" android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView android:id="@+id/btnConfigKeyMappings" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginBottom="8dp" android:background="@drawable/bg_drawer_btn" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:paddingHorizontal="12dp" android:text="Configure key mappings" android:textColor="#FFFFFF" android:textSize="13sp" />
+            <TextView android:id="@+id/btnConfigShortcuts" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginBottom="8dp" android:background="@drawable/bg_drawer_btn" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:paddingHorizontal="12dp" android:text="Configure keyboard shortcuts" android:textColor="#FFFFFF" android:textSize="13sp" />
+            <TextView android:id="@+id/btnConfigTouchInput" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginBottom="10dp" android:background="@drawable/bg_drawer_btn" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:paddingHorizontal="12dp" android:text="Configure touch input" android:textColor="#FFFFFF" android:textSize="13sp" />
+
+            <CheckBox android:id="@+id/chkRelativeMouse" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="false" android:text="Relative mouse mode" android:textColor="#FFFFFF" android:textSize="14sp" app:buttonTint="#8AB4F8" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:layout_marginBottom="8dp" android:text="Improves compatibility with some software, such as full-screen games or virtual machines." android:textColor="#9AA0A6" android:textSize="12sp" />
+
+            <CheckBox android:id="@+id/chkOnScreenInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="On-screen input" android:textColor="#FFFFFF" android:textSize="14sp" app:buttonTint="#8AB4F8" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:layout_marginBottom="8dp" android:text="Send text or key presses to the remote computer." android:textColor="#9AA0A6" android:textSize="12sp" />
+        </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="8dp" android:background="#33363A" />
+
+        <!-- SECTION: Displays -->
+        <LinearLayout
+            android:id="@+id/hdrDisplays"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Displays" android:textColor="#E2E8F0" android:textSize="14sp" android:textStyle="bold" />
+            <TextView android:id="@+id/arrowDisplays" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="^" android:textColor="#9AA0A6" android:textSize="16sp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/secDisplays" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="8dp">
+            <Spinner android:id="@+id/spDisplays" android:layout_width="match_parent" android:layout_height="42dp" android:backgroundTint="#E2E8F0" />
+        </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="4dp" android:background="#33363A" />
+
+        <!-- SECTION: Data transfer -->
+        <LinearLayout
+            android:id="@+id/hdrDataTransfer"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Data transfer" android:textColor="#E2E8F0" android:textSize="14sp" android:textStyle="bold" />
+            <TextView android:id="@+id/arrowDataTransfer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="^" android:textColor="#9AA0A6" android:textSize="16sp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/secDataTransfer" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:id="@+id/btnUploadFile" android:layout_width="wrap_content" android:layout_height="38dp" android:layout_marginBottom="8dp" android:background="@drawable/bg_drawer_btn" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:paddingHorizontal="16dp" android:text="Upload file" android:textColor="#FFFFFF" android:textSize="13sp" />
+            <TextView android:id="@+id/btnDownloadFile" android:layout_width="wrap_content" android:layout_height="38dp" android:layout_marginBottom="10dp" android:background="@drawable/bg_drawer_btn" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:paddingHorizontal="16dp" android:text="Download file" android:textColor="#FFFFFF" android:textSize="13sp" />
+
+            <CheckBox android:id="@+id/chkSyncClipboard" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="Synchronize clipboard" android:textColor="#FFFFFF" android:textSize="14sp" app:buttonTint="#8AB4F8" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:layout_marginBottom="8dp" android:text="Share text copied to the clipboard between the local and remote computers." android:textColor="#9AA0A6" android:textSize="12sp" />
+        </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="8dp" android:background="#33363A" />
+
+        <!-- Footer Items -->
+        <TextView android:id="@+id/btnSendFeedback" android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical" android:text="Send feedback" android:textColor="#E2E8F0" android:textSize="14sp" />
+        <TextView android:id="@+id/btnToggleTheme" android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical" android:text="Toggle theme" android:textColor="#E2E8F0" android:textSize="14sp" />
+
+        <CheckBox android:id="@+id/chkStatsForNerds" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="false" android:text="Stats for nerds" android:textColor="#FFFFFF" android:textSize="14sp" app:buttonTint="#8AB4F8" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="34dp" android:layout_marginBottom="10dp" android:text="Show overlay with bandwidth and bitrate graphs" android:textColor="#9AA0A6" android:textSize="12sp" />
+
+        <TextView android:id="@+id/btnHelp" android:layout_width="match_parent" android:layout_height="40dp" android:gravity="center_vertical" android:text="Help" android:textColor="#8AB4F8" android:textSize="14sp" />
+        <TextView android:id="@+id/btnPrivacyTerms" android:layout_width="match_parent" android:layout_height="40dp" android:gravity="center_vertical" android:text="Privacy &amp; Terms" android:textColor="#8AB4F8" android:textSize="14sp" />
+
+    </LinearLayout>
+</ScrollView>

@@ -82,7 +82,7 @@ object AutoUpdater {
         dialog.setContentView(view)
 
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        dialog.setCancelable(false)
+        dialog.setCancelable(true)
 
         val tvVersionBadge = view.findViewById<TextView>(R.id.tvVersionBadge)
         val tvChangelog = view.findViewById<TextView>(R.id.tvChangelog)
@@ -145,9 +145,34 @@ object AutoUpdater {
                 val apkFile = File(context.cacheDir, "streamlink-update.apk")
                 if (apkFile.exists()) apkFile.delete()
 
-                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 10000
-                    readTimeout = 30000
+                var currentUrl = urlStr
+                var conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 60000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "StreamLink-Android/${BuildConfig.VERSION_NAME}")
+                }
+
+                var responseCode = conn.responseCode
+                var redirectCount = 0
+                while ((responseCode == HttpURLConnection.HTTP_MOVED_PERM ||
+                        responseCode == HttpURLConnection.HTTP_MOVED_TEMP ||
+                        responseCode == 307 || responseCode == 308) && redirectCount < 5) {
+                    val newUrl = conn.getHeaderField("Location") ?: break
+                    conn.disconnect()
+                    currentUrl = newUrl
+                    conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000
+                        readTimeout = 60000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "StreamLink-Android/${BuildConfig.VERSION_NAME}")
+                    }
+                    responseCode = conn.responseCode
+                    redirectCount++
+                }
+
+                if (responseCode !in 200..299) {
+                    throw java.io.IOException("Server returned HTTP $responseCode (${conn.responseMessage}) for $currentUrl")
                 }
 
                 val totalLength = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {

@@ -11,8 +11,8 @@ android {
         applicationId "com.streamlink.android"
         minSdk 24            // Android 7.0 — dispatchGesture needs API 24
         targetSdk 34
-        versionCode 3
-        versionName "1.0.2"
+        versionCode 4
+        versionName "1.1.0"
     }
 
     buildTypes {
@@ -51,4 +51,12 @@ dependencies {
     // Shizuku — full/precise input control without root (ADB-granted)
     implementation 'dev.rikka.shizuku:api:13.1.5'
     implementation 'dev.rikka.shizuku:provider:13.1.5'
+
+    // QR Code generation & camera scanning for 1-tap pairing
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+    implementation 'com.google.zxing:core:3.5.3'
+
+    // Unit testing
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20231013'
 }

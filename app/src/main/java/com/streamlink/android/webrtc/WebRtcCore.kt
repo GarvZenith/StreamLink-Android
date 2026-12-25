@@ -10,11 +10,11 @@ import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.concurrent.thread
 
 /**
- * Process-wide WebRTC singletons: EglBase + PeerConnectionFactory.
- * ICE servers server ke /api/turn se load hote hain (desktop jaisa) — reliable
- * TURN relay milta hai; fallback me STUN + public TURN.
+ * Process-wide WebRTC singletons: EglBase + PeerConnectionFactory + cached ICE servers.
+ * Preloading ICE servers avoids blocking signaling handshake when /api/turn is cold.
  */
 object WebRtcCore {
 
@@ -24,7 +24,15 @@ object WebRtcCore {
         private set
     private var initialised = false
 
+    @Volatile
+    private var cachedIceServers: List<PeerConnection.IceServer>? = null
+    @Volatile
+    private var cacheTimestampMs: Long = 0L
+    @Volatile
+    private var cachedForUrl: String? = null
+
     fun init(context: Context) {
+        Config.init(context)
         if (initialised) return
         PeerConnectionFactory.initialize(
             PeerConnectionFactory.InitializationOptions
@@ -39,6 +47,7 @@ object WebRtcCore {
             .setVideoDecoderFactory(decoder)
             .createPeerConnectionFactory()
         initialised = true
+        preloadIceServers()
     }
 
     private val fallbackIce = listOf(
@@ -50,27 +59,52 @@ object WebRtcCore {
             .setUsername("openrelayproject").setPassword("openrelayproject").createIceServer()
     )
 
-    /** Blocking network call — background thread se call karo. */
-    fun loadIceServers(): List<PeerConnection.IceServer> {
+    fun invalidateCache() {
+        cachedIceServers = null
+        cacheTimestampMs = 0L
+    }
+
+    fun preloadIceServers() {
+        thread { loadIceServers(forceRefresh = true) }
+    }
+
+    /** Background thread call — uses warm 10-minute cache to eliminate connection startup delay. */
+    fun loadIceServers(forceRefresh: Boolean = false): List<PeerConnection.IceServer> {
+        val now = System.currentTimeMillis()
+        val url = Config.SERVER_URL
+        val cached = cachedIceServers
+        if (!forceRefresh && cached != null && cachedForUrl == url && (now - cacheTimestampMs) < 600_000L) {
+            return cached
+        }
         return try {
-            val conn = (URL(Config.SERVER_URL + "/api/turn").openConnection() as HttpURLConnection)
-            conn.connectTimeout = 6000; conn.readTimeout = 6000
+            val conn = (URL("$url/api/turn").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 3500
+                readTimeout = 3500
+            }
             val text = conn.inputStream.bufferedReader().use { it.readText() }
             val arr = JSONArray(text)
             val list = ArrayList<PeerConnection.IceServer>()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 val urls = o.get("urls")
-                val b = if (urls is String) PeerConnection.IceServer.builder(urls)
-                        else PeerConnection.IceServer.builder(o.getJSONArray("urls").let { u ->
-                            (0 until u.length()).map { u.getString(it) } })
+                val b = if (urls is String) {
+                    PeerConnection.IceServer.builder(urls)
+                } else {
+                    PeerConnection.IceServer.builder(o.getJSONArray("urls").let { u ->
+                        (0 until u.length()).map { u.getString(it) }
+                    })
+                }
                 if (o.has("username")) b.setUsername(o.getString("username"))
                 if (o.has("credential")) b.setPassword(o.getString("credential"))
                 list.add(b.createIceServer())
             }
-            if (list.isEmpty()) fallbackIce else list
-        } catch (e: Exception) {
-            fallbackIce
+            val resolved = if (list.isEmpty()) fallbackIce else list
+            cachedIceServers = resolved
+            cachedForUrl = url
+            cacheTimestampMs = System.currentTimeMillis()
+            resolved
+        } catch (_: Exception) {
+            cachedIceServers ?: fallbackIce
         }
     }
 }
