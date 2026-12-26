@@ -59,7 +59,7 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
             Config.setServerUrl(this, qrSrv)
             WebRtcCore.invalidateCache()
             WebRtcCore.preloadIceServers()
-            binding.tvActiveServer.text = "Server: ${Config.SERVER_URL}"
+            binding.tvActiveServer.text = "Server: ${Config.SERVER_URL} • v${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE})"
         }
         PairedDevicesStore.saveDevice(
             this,
@@ -81,7 +81,7 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
         val code = DeviceIdentity.getPermanentCode(this)
         myCode = code
         binding.tvPermanentCode.text = code
-        binding.tvActiveServer.text = "Server: ${Config.SERVER_URL}"
+        binding.tvActiveServer.text = "Server: ${Config.SERVER_URL} • v${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE})"
         binding.tvFleetStatus.text = "Fleet: ${Config.FLEET_KEY} • Connecting..."
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -187,7 +187,7 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
                 val saved = Config.setServerUrl(this, input.text.toString())
                 WebRtcCore.invalidateCache()
                 WebRtcCore.preloadIceServers()
-                binding.tvActiveServer.text = "Server: $saved"
+                binding.tvActiveServer.text = "Server: $saved • v${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE})"
                 reconnectFleetPresence()
                 Toast.makeText(this, "Server set to $saved", Toast.LENGTH_SHORT).show()
             }
@@ -195,7 +195,7 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
                 val saved = Config.setServerUrl(this, Config.DEFAULT_SERVER_URL)
                 WebRtcCore.invalidateCache()
                 WebRtcCore.preloadIceServers()
-                binding.tvActiveServer.text = "Server: $saved"
+                binding.tvActiveServer.text = "Server: $saved • v${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE})"
                 reconnectFleetPresence()
             }
             .setNegativeButton("Cancel", null)
