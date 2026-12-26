@@ -122,6 +122,9 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
     private var selStartY = 0f
     private var selEndX = 0f
     private var selEndY = 0f
+    private var selAnchorX = 0f
+    private var selAnchorY = 0f
+    private var handleStartMoved = false
 
     private var selectedCodec = "Auto"
     private var selectedMaxFps = 30
@@ -616,12 +619,15 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                 .put("yPercent", yp.toDouble())
                 .put("button", "left")
         )
-        val spread = dpToPx(36f)
+        selAnchorX = x
+        selAnchorY = y
+        handleStartMoved = false
+        val spread = dpToPx(14f)
         val maxW = binding.touchOverlay.width.toFloat().coerceAtLeast(100f)
-        selStartX = (x - spread).coerceIn(dpToPx(16f), maxW - dpToPx(32f))
-        selStartY = y
-        selEndX = (x + spread).coerceIn(dpToPx(32f), maxW - dpToPx(16f))
-        selEndY = y
+        selStartX = (x - spread).coerceIn(dpToPx(12f), maxW - dpToPx(24f))
+        selStartY = y + dpToPx(2f)
+        selEndX = (x + spread).coerceIn(dpToPx(24f), maxW - dpToPx(12f))
+        selEndY = y + dpToPx(2f)
         binding.selectionOverlay.visibility = View.VISIBLE
         binding.selectionOverlay.post { layoutSelectionViews() }
     }
@@ -636,26 +642,26 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
         val endView = binding.handleEnd
         val bar = binding.selectionActionBar
 
-        val hw = startView.width.takeIf { it > 0 }?.toFloat() ?: dpToPx(44f)
-        val hh = startView.height.takeIf { it > 0 }?.toFloat() ?: dpToPx(44f)
+        val hw = startView.width.takeIf { it > 0 }?.toFloat() ?: dpToPx(34f)
+        val hh = startView.height.takeIf { it > 0 }?.toFloat() ?: dpToPx(34f)
         // Tip of start teardrop sits near top-right corner of drawable; tip of end sits near top-left
-        startView.translationX = (selStartX - hw + dpToPx(10f)).coerceIn(0f, maxOf(0f, binding.selectionOverlay.width - hw))
-        startView.translationY = (selStartY + dpToPx(2f)).coerceIn(0f, maxOf(0f, binding.selectionOverlay.height - hh))
+        startView.translationX = (selStartX - hw + dpToPx(6f)).coerceIn(0f, maxOf(0f, binding.selectionOverlay.width - hw))
+        startView.translationY = selStartY.coerceIn(0f, maxOf(0f, binding.selectionOverlay.height - hh))
 
-        endView.translationX = (selEndX - dpToPx(10f)).coerceIn(0f, maxOf(0f, binding.selectionOverlay.width - hw))
-        endView.translationY = (selEndY + dpToPx(2f)).coerceIn(0f, maxOf(0f, binding.selectionOverlay.height - hh))
+        endView.translationX = (selEndX - dpToPx(6f)).coerceIn(0f, maxOf(0f, binding.selectionOverlay.width - hw))
+        endView.translationY = selEndY.coerceIn(0f, maxOf(0f, binding.selectionOverlay.height - hh))
 
-        val barW = bar.width.takeIf { it > 0 }?.toFloat() ?: dpToPx(280f)
-        val barH = bar.height.takeIf { it > 0 }?.toFloat() ?: dpToPx(40f)
+        val barW = bar.width.takeIf { it > 0 }?.toFloat() ?: dpToPx(260f)
+        val barH = bar.height.takeIf { it > 0 }?.toFloat() ?: dpToPx(36f)
         val midX = (selStartX + selEndX) / 2f
         val barX = (midX - barW / 2f).coerceIn(dpToPx(12f), maxOf(dpToPx(12f), binding.selectionOverlay.width - barW - dpToPx(12f)))
         val topAnchor = minOf(selStartY, selEndY)
-        val preferredY = topAnchor - barH - dpToPx(18f)
-        val minTopClearance = dpToPx(72f)
+        val preferredY = topAnchor - barH - dpToPx(22f)
+        val minTopClearance = dpToPx(68f)
         val barY = if (preferredY >= minTopClearance) {
             preferredY
         } else {
-            (maxOf(selStartY, selEndY) + hh + dpToPx(10f)).coerceAtMost(maxOf(minTopClearance, binding.selectionOverlay.height - barH - dpToPx(12f)))
+            (maxOf(selStartY, selEndY) + hh + dpToPx(8f)).coerceAtMost(maxOf(minTopClearance, binding.selectionOverlay.height - barH - dpToPx(12f)))
         }
         bar.translationX = barX
         bar.translationY = barY
@@ -667,22 +673,15 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
             var lastRawX = 0f
             var lastRawY = 0f
             var lastEmit = 0L
+            var dragStarted = false
+            var useShiftExtend = false
             handle.setOnTouchListener { _, ev ->
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         lastRawX = ev.rawX
                         lastRawY = ev.rawY
-                        // Press anchor at the opposite stationary handle, then drag toward this handle
-                        val anchorX = if (isStartHandle) selEndX else selStartX
-                        val anchorY = if (isStartHandle) selEndY else selStartY
-                        val (axp, ayp) = mapper.mapDirectTouch(anchorX, anchorY)
-                        webRtcClient?.sendInput(
-                            JSONObject()
-                                .put("type", "mousedown")
-                                .put("xPercent", axp.toDouble())
-                                .put("yPercent", ayp.toDouble())
-                                .put("button", "left")
-                        )
+                        dragStarted = false
+                        useShiftExtend = false
                     }
                     MotionEvent.ACTION_MOVE -> {
                         val dx = ev.rawX - lastRawX
@@ -692,6 +691,7 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                         val maxW = binding.selectionOverlay.width.toFloat().coerceAtLeast(100f)
                         val maxH = binding.selectionOverlay.height.toFloat().coerceAtLeast(100f)
                         if (isStartHandle) {
+                            handleStartMoved = true
                             selStartX = (selStartX + dx).coerceIn(dpToPx(8f), maxW - dpToPx(8f))
                             selStartY = (selStartY + dy).coerceIn(dpToPx(8f), maxH - dpToPx(8f))
                         } else {
@@ -699,31 +699,66 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                             selEndY = (selEndY + dy).coerceIn(dpToPx(8f), maxH - dpToPx(8f))
                         }
                         layoutSelectionViews()
+
+                        if (!dragStarted) {
+                            dragStarted = true
+                            if (!isStartHandle && !handleStartMoved) {
+                                // Extend right/down seamlessly from the original double-clicked word via Shift+Click
+                                useShiftExtend = true
+                                webRtcClient?.sendInput(JSONObject().put("type", "keydown").put("code", "ShiftLeft").put("key", "Shift"))
+                            } else {
+                                val anchorX = if (isStartHandle) selEndX else selAnchorX
+                                val anchorY = if (isStartHandle) selEndY else selAnchorY
+                                val (axp, ayp) = mapper.mapDirectTouch(anchorX, anchorY)
+                                webRtcClient?.sendInput(
+                                    JSONObject()
+                                        .put("type", "mousedown")
+                                        .put("xPercent", axp.toDouble())
+                                        .put("yPercent", ayp.toDouble())
+                                        .put("button", "left")
+                                )
+                            }
+                        }
+
                         val now = System.currentTimeMillis()
-                        if (now - lastEmit >= 24L) {
+                        if (now - lastEmit >= 35L) {
                             lastEmit = now
                             val tx = if (isStartHandle) selStartX else selEndX
                             val ty = if (isStartHandle) selStartY else selEndY
                             val (xp, yp) = mapper.mapDirectTouch(tx, ty)
                             webRtcClient?.sendInput(
                                 JSONObject()
-                                    .put("type", "mousemove")
+                                    .put("type", if (useShiftExtend) "click" else "mousemove")
                                     .put("xPercent", xp.toDouble())
                                     .put("yPercent", yp.toDouble())
+                                    .put("button", "left")
                             )
                         }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        val tx = if (isStartHandle) selStartX else selEndX
-                        val ty = if (isStartHandle) selStartY else selEndY
-                        val (xp, yp) = mapper.mapDirectTouch(tx, ty)
-                        webRtcClient?.sendInput(
-                            JSONObject()
-                                .put("type", "mouseup")
-                                .put("xPercent", xp.toDouble())
-                                .put("yPercent", yp.toDouble())
-                                .put("button", "left")
-                        )
+                        if (dragStarted) {
+                            val tx = if (isStartHandle) selStartX else selEndX
+                            val ty = if (isStartHandle) selStartY else selEndY
+                            val (xp, yp) = mapper.mapDirectTouch(tx, ty)
+                            if (useShiftExtend) {
+                                webRtcClient?.sendInput(
+                                    JSONObject()
+                                        .put("type", "click")
+                                        .put("xPercent", xp.toDouble())
+                                        .put("yPercent", yp.toDouble())
+                                        .put("button", "left")
+                                )
+                                webRtcClient?.sendInput(JSONObject().put("type", "keyup").put("code", "ShiftLeft").put("key", "Shift"))
+                            } else {
+                                webRtcClient?.sendInput(
+                                    JSONObject()
+                                        .put("type", "mouseup")
+                                        .put("xPercent", xp.toDouble())
+                                        .put("yPercent", yp.toDouble())
+                                        .put("button", "left")
+                                )
+                            }
+                        }
                     }
                 }
                 true
@@ -798,11 +833,20 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
         }
     }
 
+    private fun syncRemoteCursorVisibility(visible: Boolean = isTouchpadMode) {
+        webRtcClient?.sendInput(
+            JSONObject()
+                .put("type", "cursor-visibility")
+                .put("visible", visible)
+        )
+    }
+
     private fun updateTouchModeUi() {
         binding.btnToolTouchMode.setColorFilter(
             if (isTouchpadMode) Color.parseColor("#8AB4F8") else Color.WHITE
         )
         updateVirtualCursorView()
+        syncRemoteCursorVisibility(isTouchpadMode)
     }
 
     private fun setOnScreenInputVisible(visible: Boolean, requestIme: Boolean = visible) {
@@ -1297,6 +1341,7 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
     }
 
     private fun disconnectIntentionally() {
+        syncRemoteCursorVisibility(true)
         stopStatsPolling()
         signaling?.leaveRoom("LOCAL_USER_DISCONNECT")
         webRtcClient?.close()
@@ -1370,6 +1415,7 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                             if (state == "CONNECTED") {
                                 binding.tvViewerStatus.visibility = View.GONE
                                 binding.viewerProgressBar.visibility = View.GONE
+                                syncRemoteCursorVisibility(isTouchpadMode)
                             } else if (state != "NEW" && state != "CONNECTING") {
                                 binding.tvViewerStatus.visibility = View.VISIBLE
                                 binding.tvViewerStatus.text = "Status: $state"
@@ -1390,6 +1436,7 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                 val h = json.optInt("height", 1080)
                 val arr = json.optJSONArray("displays")
                 runOnUiThread {
+                    syncRemoteCursorVisibility(isTouchpadMode)
                     mapper.updateVideoSize(w.toFloat(), h.toFloat())
                     if (arr != null && arr.length() > 0) {
                         displayList.clear()
@@ -1448,6 +1495,7 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
     }
 
     override fun onDestroy() {
+        syncRemoteCursorVisibility(true)
         stopStatsPolling()
         try {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

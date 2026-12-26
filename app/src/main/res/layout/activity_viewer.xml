@@ -53,29 +53,29 @@
 
             <ImageView
                 android:id="@+id/handleStart"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
                 android:contentDescription="Selection Start"
-                android:padding="6dp"
+                android:padding="4dp"
                 android:src="@drawable/ic_handle_start" />
 
             <ImageView
                 android:id="@+id/handleEnd"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
                 android:contentDescription="Selection End"
-                android:padding="6dp"
+                android:padding="4dp"
                 android:src="@drawable/ic_handle_end" />
 
             <LinearLayout
                 android:id="@+id/selectionActionBar"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
+                android:layout_height="36dp"
                 android:background="@drawable/bg_selection_pill"
                 android:elevation="8dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="8dp">
+                android:paddingHorizontal="6dp">
 
                 <TextView
                     android:id="@+id/btnSelCopy"
