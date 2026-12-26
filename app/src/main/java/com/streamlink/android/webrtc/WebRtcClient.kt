@@ -243,10 +243,11 @@ class WebRtcClient(
         sendInput(JSONObject().put("type", "switch-display").put("displayIndex", displayIndex))
     }
 
-    fun sendStreamOptions(codec: String, maxFps: Int, highQualityColor: Boolean) {
+    fun sendStreamOptions(codec: String, maxFps: Int, highQualityColor: Boolean, quality: String = "1080p") {
         sendInput(
             JSONObject()
                 .put("type", "stream-options")
+                .put("quality", quality)
                 .put("codec", codec)
                 .put("maxFps", maxFps)
                 .put("highQualityColor", highQualityColor)

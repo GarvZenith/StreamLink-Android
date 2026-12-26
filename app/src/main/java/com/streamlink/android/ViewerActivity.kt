@@ -135,6 +135,11 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
     private var lastSyncedRemoteClip = ""
     private var lastStatsSnapshot = VideoStatsSnapshot()
     private var isStatsPolling = false
+    private var isIntentionalDisconnect = false
+    private var hostEndedSession = false
+    private var lastPcState = "NEW"
+    private var isJoiningRoom = false
+    private var streamRecoveryRunnable: Runnable? = null
 
     private val statsRunnable = object : Runnable {
         override fun run() {
@@ -189,6 +194,7 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         Config.init(this)
         WebRtcCore.init(applicationContext)
         binding = ActivityViewerBinding.inflate(layoutInflater)
@@ -1034,9 +1040,11 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
         // Video dropdowns & checkboxes
         val codecs = listOf("Auto", "VP8", "VP9", "H264", "AV1")
         d.spVideoCodec.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, codecs)
+        var spCodecReady = false
         d.spVideoCodec.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 selectedCodec = codecs[pos]
+                if (!spCodecReady) { spCodecReady = true; return }
                 webRtcClient?.sendStreamOptions(selectedCodec, selectedMaxFps, highQualityColor)
             }
             override fun onNothingSelected(p: AdapterView<*>?) {}
@@ -1045,9 +1053,11 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
         val fpsOptions = listOf("15 FPS", "25 FPS", "30 FPS", "60 FPS")
         d.spMaxFramerate.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, fpsOptions)
         d.spMaxFramerate.setSelection(2)
+        var spFpsReady = false
         d.spMaxFramerate.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 selectedMaxFps = fpsOptions[pos].substringBefore(" ").toIntOrNull() ?: 30
+                if (!spFpsReady) { spFpsReady = true; return }
                 webRtcClient?.sendStreamOptions(selectedCodec, selectedMaxFps, highQualityColor)
             }
             override fun onNothingSelected(p: AdapterView<*>?) {}
@@ -1340,7 +1350,63 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
         return uri.lastPathSegment
     }
 
+    private fun cancelStreamRecovery() {
+        streamRecoveryRunnable?.let { mainHandler.removeCallbacks(it) }
+        streamRecoveryRunnable = null
+    }
+
+    private fun joinActiveRoom() {
+        if (isIntentionalDisconnect || hostEndedSession || isJoiningRoom) return
+        val sig = signaling ?: return
+        isJoiningRoom = true
+        val joinOpts = JSONObject()
+            .put("hideCursor", !isTouchpadMode)
+            .put("maxFps", selectedMaxFps)
+            .put("highQualityColor", highQualityColor)
+        binding.tvViewerStatus.text = if (isFirstFrameRendered) "Reconnecting stream..." else "Joining room $roomCode..."
+        sig.joinRoom(roomCode, "Android Viewer", "1080p", joinOpts) { success, hostDevice ->
+            runOnUiThread {
+                isJoiningRoom = false
+                if (isIntentionalDisconnect || hostEndedSession) return@runOnUiThread
+                if (success) {
+                    val name = hostDevice ?: remoteDeviceName
+                    PairedDevicesStore.saveDevice(
+                        this,
+                        PairedDevice(roomCode, name, "Remote Device", Config.SERVER_URL)
+                    )
+                    binding.tvViewerStatus.text = if (isFirstFrameRendered) "Reconnecting stream..." else "Joined! Connecting to $name..."
+                } else {
+                    if (!isFirstFrameRendered) {
+                        binding.tvViewerStatus.text = "Waiting for host ($roomCode)..."
+                    }
+                    scheduleStreamRecovery(3000L)
+                }
+            }
+        }
+    }
+
+    private fun scheduleStreamRecovery(delayMs: Long = 1500L) {
+        if (isIntentionalDisconnect || hostEndedSession) return
+        cancelStreamRecovery()
+        val r = Runnable {
+            if (!isIntentionalDisconnect && !hostEndedSession && lastPcState != "CONNECTED") {
+                joinActiveRoom()
+            }
+        }
+        streamRecoveryRunnable = r
+        mainHandler.postDelayed(r, delayMs)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isIntentionalDisconnect && !hostEndedSession && isFirstFrameRendered && lastPcState != "CONNECTED") {
+            scheduleStreamRecovery(400L)
+        }
+    }
+
     private fun disconnectIntentionally() {
+        isIntentionalDisconnect = true
+        cancelStreamRecovery()
         syncRemoteCursorVisibility(true)
         stopStatsPolling()
         signaling?.leaveRoom("LOCAL_USER_DISCONNECT")
@@ -1351,45 +1417,41 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
 
     override fun onConnected() {
         runOnUiThread {
-            binding.tvViewerStatus.text = "Joining room $roomCode..."
-            signaling?.joinRoom(roomCode, "Android Viewer", "720p") { success, hostDevice ->
-                runOnUiThread {
-                    if (success) {
-                        val name = hostDevice ?: remoteDeviceName
-                        PairedDevicesStore.saveDevice(
-                            this,
-                            PairedDevice(roomCode, name, "Remote Device", Config.SERVER_URL)
-                        )
-                        binding.tvViewerStatus.text = "Joined! Connecting to $name..."
-                    } else {
-                        binding.tvViewerStatus.text = "Room not found or expired"
-                        binding.viewerProgressBar.visibility = View.GONE
-                        Toast.makeText(this, "Room not found or expired", Toast.LENGTH_LONG).show()
-                    }
-                }
+            if (!isIntentionalDisconnect && !hostEndedSession && lastPcState != "CONNECTED") {
+                joinActiveRoom()
             }
         }
     }
 
     override fun onDisconnected() {
-        runOnUiThread { binding.tvViewerStatus.text = "Reconnecting to server..." }
+        runOnUiThread {
+            if (!isIntentionalDisconnect && !hostEndedSession && lastPcState != "CONNECTED") {
+                binding.tvViewerStatus.visibility = View.VISIBLE
+                binding.tvViewerStatus.text = "Reconnecting to server..."
+            }
+        }
     }
 
     override fun onConnectionError(error: String) {
         runOnUiThread {
-            binding.tvViewerStatus.visibility = View.VISIBLE
-            binding.viewerProgressBar.visibility = View.VISIBLE
-            binding.tvViewerStatus.text = "Waking / connecting to server...\n(${Config.SERVER_URL})"
+            if (!isFirstFrameRendered) {
+                binding.tvViewerStatus.visibility = View.VISIBLE
+                binding.viewerProgressBar.visibility = View.VISIBLE
+                binding.tvViewerStatus.text = "Waking / connecting to server...\n(${Config.SERVER_URL})"
+            }
         }
     }
 
     override fun onViewerConnected(viewerId: String, deviceType: String, quality: String) {}
 
     override fun onRemoteOffer(senderId: String, sdp: SessionDescription) {
+        if (isIntentionalDisconnect) return
+        hostEndedSession = false
         hostId = senderId
         Thread {
             val iceServers = WebRtcCore.loadIceServers()
             runOnUiThread {
+                if (isIntentionalDisconnect) return@runOnUiThread
                 webRtcClient?.close()
                 val client = WebRtcClient(
                     isHost = false,
@@ -1412,13 +1474,26 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
                     },
                     onConnectionState = { state ->
                         runOnUiThread {
-                            if (state == "CONNECTED") {
-                                binding.tvViewerStatus.visibility = View.GONE
-                                binding.viewerProgressBar.visibility = View.GONE
-                                syncRemoteCursorVisibility(isTouchpadMode)
-                            } else if (state != "NEW" && state != "CONNECTING") {
-                                binding.tvViewerStatus.visibility = View.VISIBLE
-                                binding.tvViewerStatus.text = "Status: $state"
+                            lastPcState = state
+                            when (state) {
+                                "CONNECTED" -> {
+                                    cancelStreamRecovery()
+                                    binding.tvViewerStatus.visibility = View.GONE
+                                    binding.viewerProgressBar.visibility = View.GONE
+                                    syncRemoteCursorVisibility(isTouchpadMode)
+                                }
+                                "DISCONNECTED" -> {
+                                    // Allow brief transient ICE hiccup to self-heal before showing banner/rejoining
+                                    scheduleStreamRecovery(4000L)
+                                }
+                                "FAILED", "CLOSED" -> {
+                                    if (!isIntentionalDisconnect && !hostEndedSession) {
+                                        binding.tvViewerStatus.visibility = View.VISIBLE
+                                        binding.viewerProgressBar.visibility = View.VISIBLE
+                                        binding.tvViewerStatus.text = "Reconnecting stream..."
+                                        scheduleStreamRecovery(900L)
+                                    }
+                                }
                             }
                         }
                     }
@@ -1431,6 +1506,7 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
 
     private fun handleHostControlReply(json: JSONObject) {
         when (json.optString("type")) {
+            "keepalive" -> return
             "host-info" -> {
                 val w = json.optInt("width", 1920)
                 val h = json.optInt("height", 1080)
@@ -1477,13 +1553,17 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
 
     override fun onHostResumed() {
         runOnUiThread {
-            signaling?.joinRoom(roomCode, "Android Viewer", "720p") { _, _ -> }
+            hostEndedSession = false
+            joinActiveRoom()
         }
     }
 
     override fun onHostDisconnected(reason: String) {
         runOnUiThread {
+            hostEndedSession = true
+            cancelStreamRecovery()
             binding.tvViewerStatus.visibility = View.VISIBLE
+            binding.viewerProgressBar.visibility = View.GONE
             binding.tvViewerStatus.text = "Host ended session"
             Toast.makeText(this, "Host ended sharing session", Toast.LENGTH_SHORT).show()
         }
@@ -1495,6 +1575,8 @@ class ViewerActivity : AppCompatActivity(), SignalingClient.Listener {
     }
 
     override fun onDestroy() {
+        isIntentionalDisconnect = true
+        cancelStreamRecovery()
         syncRemoteCursorVisibility(true)
         stopStatsPolling()
         try {

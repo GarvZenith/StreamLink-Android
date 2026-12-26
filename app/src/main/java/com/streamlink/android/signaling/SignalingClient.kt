@@ -213,17 +213,19 @@ class SignalingClient(private val listener: Listener) {
         })
     }
 
-    /** VIEWER: join room with optional quality preset. */
+    /** VIEWER: join room with optional quality preset and options. */
     fun joinRoom(
         code: String,
         deviceType: String,
-        quality: String = "720p",
+        quality: String = "1080p",
+        options: JSONObject? = null,
         cb: (Boolean, String?) -> Unit
     ) {
         val payload = JSONObject()
             .put("roomId", code)
             .put("deviceType", deviceType)
             .put("quality", quality)
+        if (options != null) payload.put("options", options)
         socket?.emit("join-room", payload, Ack { res ->
             val r = res.getOrNull(0) as? JSONObject
             if (r?.optBoolean("success") == true) {
